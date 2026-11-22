@@ -22,28 +22,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    name: Select Apple platforms
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.set.outputs.targets }}
+    steps:
+      - id: set
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.platform }}" = "tvos" ]; then
+            echo 'targets=[{"name":"tvOS","key":"tvos","scheme":"VektorTV-tvOS","destination":"generic/platform=tvOS","rust_target":"aarch64-apple-tvos"}]' >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.platform }}" = "ios" ]; then
+            echo 'targets=[{"name":"iOS","key":"ios","scheme":"VektorTV-iOS","destination":"generic/platform=iOS","rust_target":"aarch64-apple-ios"}]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'targets=[{"name":"iOS","key":"ios","scheme":"VektorTV-iOS","destination":"generic/platform=iOS","rust_target":"aarch64-apple-ios"},{"name":"tvOS","key":"tvos","scheme":"VektorTV-tvOS","destination":"generic/platform=tvOS","rust_target":"aarch64-apple-tvos"}]' >> "$GITHUB_OUTPUT"
+          fi
+
   upload:
     name: Archive & Upload (${{ matrix.target.name }})
+    needs: plan
     runs-on: macos-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - name: iOS
-            key: ios
-            scheme: VektorTV-iOS
-            destination: "generic/platform=iOS"
-            rust_target: aarch64-apple-ios
-          - name: tvOS
-            key: tvos
-            scheme: VektorTV-tvOS
-            destination: "generic/platform=tvOS"
-            rust_target: aarch64-apple-tvos
-    if: >-
-      github.event_name != 'workflow_dispatch' ||
-      inputs.platform == 'both' ||
-      inputs.platform == matrix.target.key
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
 
     steps:
       - uses: actions/checkout@v4
