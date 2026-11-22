@@ -1,5 +1,16 @@
 # Native Apple builds and TestFlight
 
+## Apple TV OSD, metadata, logo caching & GitHub Actions TestFlight — 0.11.0 (17)
+
+**0.11.0 (17) is available in VektorTV Internal on both iOS/iPadOS and tvOS.** Both Release archives were built, linkage-checked, cloud-signed and uploaded via GitHub Actions ([TestFlight run 45022336443](https://github.com/soundtrackgeek/VektorTV/actions/runs/45022336443)). Both completed Apple processing and were visibly verified as **Testing** in **VektorTV Internal** on 2026-11-22.
+
+| Platform | Version/build | Apple accepted upload (Europe/Oslo) | Distribution status | Build |
+| --- | --- | --- | --- | --- |
+| iOS / iPadOS | 0.11.0 (17) | 2026-11-22 13:40 | Testing — VektorTV Internal | [iOS build 17](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/ios/6ca3b9c0-2906-409d-884b-8d60b26841ee) |
+| tvOS | 0.11.0 (17) | 2026-11-22 13:32 | Testing — VektorTV Internal | [tvOS build 17](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/tvos/cff221ee-5693-4615-8fc4-33e54f994703) |
+
+Includes the auto-hiding fullscreen channel/programme OSD banner, auto-hiding VLC fallback controls, native Apple TV Info Panel metadata (`AVPlayerItem.externalMetadata`), synced `PAUSED` state and inline Siri Remote Play/Pause, select-already-playing-channel to enter fullscreen (Apple + desktop), in-memory channel logo caching, auto-pagination across Watch/Countries/Favorites, in-place favorite toggling without losing loaded pages, programme descriptions in Apple TV's viewing room, live `ON NOW` schedule badges and tvOS Menu/Back history refinements. Implementation commits `76b2471` and `c95ebc7`; [CI run 45022068003](https://github.com/soundtrackgeek/VektorTV/actions/runs/45022068003) passed all Apple, Windows and macOS jobs, including `VektorTV-tvOSTests` (`testExternalMetadataIncludesChannelAndProgrammeDetails`, `testFallbackCallbacksAndActiveTeardown`, `testChannelFlipCompletionsReturnToMainThreadAfterAsyncLookup`) and both desktop packages. Physical Apple TV / iPhone runtime verification remains to be checked on TestFlight devices.
+
 ## Apple TV Menu/Back fix — 0.10.3 (16)
 
 **0.10.3 (16) is available in VektorTV Internal on both iOS/iPadOS and tvOS.** Released Xcode **26.6 (17F113)** built both Release archives, and manifest/version and playback linkage guards passed. Apple accepted uploads at **19:22:40 iOS** and **19:27:20 tvOS Europe/Oslo** on 2026-10-11. Both completed processing and were visibly verified as **Testing** in the group's Builds page at approximately **19:32 Europe/Oslo**.
