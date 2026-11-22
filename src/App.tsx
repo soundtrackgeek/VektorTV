@@ -452,12 +452,28 @@ export default function App() {
     };
   }, []);
   const favorite = async (channel: Channel) => {
+    const nextFavorite = !channel.favorite;
     try {
-      await api.favorite(channel.id, !channel.favorite);
+      await api.favorite(channel.id, nextFavorite);
       setSelected((c) =>
-        c?.id === channel.id ? { ...c, favorite: !channel.favorite } : c,
+        c?.id === channel.id ? { ...c, favorite: nextFavorite } : c,
       );
-      setRevision((v) => v + 1);
+      setPage((current) => {
+        if (view === "favorites" && !nextFavorite) {
+          const exists = current.channels.some((c) => c.id === channel.id);
+          return {
+            ...current,
+            channels: current.channels.filter((c) => c.id !== channel.id),
+            total: exists ? Math.max(0, current.total - 1) : current.total,
+          };
+        }
+        return {
+          ...current,
+          channels: current.channels.map((c) =>
+            c.id === channel.id ? { ...c, favorite: nextFavorite } : c,
+          ),
+        };
+      });
     } catch (e) {
       setError(errorText(e));
     }
@@ -665,7 +681,21 @@ export default function App() {
             setSearch={setSearch}
             selected={status.channelId}
             onSelect={(c) => {
-              if (view === "guide") setView("live");
+              if (view === "guide") {
+                setView("live");
+                void play(c);
+                return;
+              }
+              if (
+                selected?.id === c.id &&
+                !playError &&
+                ["opening", "buffering", "playing", "paused"].includes(
+                  status.state,
+                )
+              ) {
+                void toggleFullscreen();
+                return;
+              }
               void play(c);
             }}
             onFavorite={(c) => {

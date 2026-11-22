@@ -2,7 +2,7 @@
 
 A personal IPTV player for **Windows 11 (64-bit), macOS 12+, iOS/iPadOS 18+ and tvOS 18+**. Windows and Mac use Tauri 2 and React/TypeScript; Apple devices use native SwiftUI, AVKit/AVPlayer and an automatic VLCKit playback fallback. Both share the portable Rust core. The Cinema interface puts live video first: a dark viewing room, teal accents, a compact channel browser and a programme guide.
 
-## Features in 0.10.3
+## Features in 0.11.0
 
 The Tauri desktop client includes:
 
@@ -81,7 +81,7 @@ open apps/apple/VektorTV.xcodeproj
 
 The Xcode build phase compiles `vektortv-apple` and links it into each native target. Xcode resolves VideoLAN's official VLCKit Swift package, pinned to **4.0.0-a25**, for iOS/tvOS device and simulator builds. This upstream prerelease supplies the official multi-platform Swift package; its artifact checksum and exact source revision are locked in `Package.resolved`. No Tauri webview, Node.js, XcodeGen or generated Swift bindings are needed. The package download is approximately 923 MB; allow space for its unpacked framework. LGPL notices ship inside each app; see [third-party/README.md](third-party/README.md). Regenerate the checked-in project or icon assets with `python3 apps/apple/scripts/generate-project.py` or `python3 apps/apple/scripts/generate-assets.py`.
 
-On first launch, enter your Xtream account in **Settings**; the server defaults to `http://ourxtream.com`. **Connect & load channels** imports the catalog before loading the guide in the background. Search and **All groups** narrow the channel list; **All channels** switches to Favorites or Recently watched. Select a channel to watch inline, then use **Full screen** to expand the picture. Back/Menu on Apple TV and Close on iPhone/iPad return to the viewing room while playback continues; **Stop playback** ends the stream. The programme area has favorite, schedule and stop actions. Long-press a channel for its favorite and schedule menu. **TV Guide** shows channel schedules, and the playing-channel bar returns to Watch.
+On first launch, enter your Xtream account in **Settings**; the server defaults to `http://ourxtream.com`. **Connect & load channels** imports the catalog before loading the guide in the background. Search and **All groups** narrow the channel list; **All channels** switches to Favorites or Recently watched. Select a channel to watch inline, then select it again or use **Full screen** to expand the picture. Fullscreen shows a brief auto-hiding channel and programme banner when entering or zapping, and populates the Apple TV Info panel. Back/Menu on Apple TV and Close on iPhone/iPad return to the viewing room while playback continues; **Stop playback** ends the stream. Play/Pause works both fullscreen and inline on Apple TV. The programme area has favorite, schedule and stop actions. Long-press a channel for its favorite and schedule menu. **TV Guide** shows channel schedules with live `ON NOW` progress, and the playing-channel bar returns to Watch.
 
 On Apple TV, select **Find a channel** in the channel sidebar to open the system keyboard, then choose **Done** to browse results using the available screen height. The focused channel row has a white outline and stays visible when moving up/down. The playing channel keeps its separate teal marker. **Clear channel search** restores the full list; changing search, group or library section starts at the top.
 

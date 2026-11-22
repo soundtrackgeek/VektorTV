@@ -82,4 +82,39 @@ final class NativePlayerTests: XCTestCase {
             }
         }
     }
+
+    @MainActor
+    func testExternalMetadataIncludesChannelAndProgrammeDetails() async throws {
+        let now = Programme(
+            channelId: "ch-1",
+            title: "Dagsrevyen",
+            description: "Evening news broadcast.",
+            start: 1_700_000_000,
+            end: 1_700_003_600,
+            category: "News"
+        )
+        let channel = Channel(
+            id: "ch-1",
+            name: "NRK1 HD",
+            group: "Norway",
+            logo: nil,
+            epgId: "nrk1",
+            streamId: 1,
+            favorite: false,
+            lastWatched: nil,
+            now: now,
+            next: nil
+        )
+        let withProgramme = PlaybackStore.externalMetadata(for: channel, programme: now)
+        let title1 = try await withProgramme.first { $0.identifier == .commonIdentifierTitle }?.load(.stringValue)
+        let desc1 = try await withProgramme.first { $0.identifier == .commonIdentifierDescription }?.load(.stringValue)
+        XCTAssertEqual(title1, "Dagsrevyen")
+        XCTAssertEqual(desc1, "NRK1 HD\nEvening news broadcast.")
+
+        let withoutProgramme = PlaybackStore.externalMetadata(for: channel, programme: nil)
+        let title2 = try await withoutProgramme.first { $0.identifier == .commonIdentifierTitle }?.load(.stringValue)
+        let desc2 = try await withoutProgramme.first { $0.identifier == .commonIdentifierDescription }?.load(.stringValue)
+        XCTAssertEqual(title2, "NRK1 HD")
+        XCTAssertEqual(desc2, "NRK1 HD")
+    }
 }

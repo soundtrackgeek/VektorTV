@@ -163,7 +163,7 @@ const previewInfo: AppInfo = {
   playerAvailable: true,
   playerError: null,
   progress: { phase: "", active: false, message: "" },
-  version: "0.10.3",
+  version: "0.11.0",
   platform: "preview",
   credentialStorage: "the operating system credential store",
 };

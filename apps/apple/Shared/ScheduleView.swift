@@ -53,21 +53,44 @@ struct ScheduleContent: View {
                     Text("No programme information is available for this channel.")
                         .font(Theme.bodyFont).foregroundStyle(Theme.muted)
                 }
-                ForEach(programmes) { programme in
-                    Button(action: watch) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("\(programme.startsAt.formatted(date: .abbreviated, time: .shortened)) – \(programme.endsAt.formatted(date: .omitted, time: .shortened))")
-                            .font(Theme.detailFont).foregroundStyle(Theme.accent)
-                        Text(programme.title).font(Theme.channelFont)
-                        if !programme.description.isEmpty {
-                            Text(programme.description).font(Theme.detailFont).foregroundStyle(Theme.muted)
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let now = context.date
+                    VStack(alignment: .leading, spacing: 24) {
+                        ForEach(programmes) { programme in
+                            let live = programme.contains(now)
+                            Button(action: watch) {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack(spacing: 10) {
+                                        if live {
+                                            Text("ON NOW")
+                                                .font(Theme.detailFont.weight(.semibold))
+                                                .foregroundStyle(Theme.background)
+                                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                                .background(Theme.accent, in: Capsule())
+                                        }
+                                        Text("\(programme.startsAt.formatted(date: .abbreviated, time: .shortened)) – \(programme.endsAt.formatted(date: .omitted, time: .shortened))")
+                                            .font(Theme.detailFont).foregroundStyle(Theme.accent)
+                                        if live {
+                                            Text("· \(programme.remainingMinutes(at: now)) min left")
+                                                .font(Theme.detailFont).foregroundStyle(Theme.muted)
+                                        }
+                                    }
+                                    Text(programme.title).font(Theme.channelFont)
+                                    if live {
+                                        ProgressView(value: programme.progress(at: now)).tint(Theme.accent)
+                                            .accessibilityLabel("Programme elapsed")
+                                    }
+                                    if !programme.description.isEmpty {
+                                        Text(programme.description).font(Theme.detailFont).foregroundStyle(Theme.muted)
+                                    }
+                                    Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 10)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(CinemaButtonStyle())
+                            .accessibilityLabel("\(live ? "On now: " : "")\(programme.title). Watch \(channel.name) live")
                         }
-                        Rectangle().fill(Theme.line).frame(height: 1).padding(.top, 10)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(CinemaButtonStyle())
-                    .accessibilityLabel("\(programme.title). Watch \(channel.name) live")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(Theme.pageInset)

@@ -1,0 +1,105 @@
+name: TestFlight
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - apps/apple/VektorTV.xcodeproj/project.pbxproj
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "Apple platform(s) to archive and upload"
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - tvos
+          - ios
+
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Archive & Upload (${{ matrix.target.name }})
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: iOS
+            key: ios
+            scheme: VektorTV-iOS
+            destination: "generic/platform=iOS"
+            rust_target: aarch64-apple-ios
+          - name: tvOS
+            key: tvos
+            scheme: VektorTV-tvOS
+            destination: "generic/platform=tvOS"
+            rust_target: aarch64-apple-tvos
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      inputs.platform == 'both' ||
+      inputs.platform == matrix.target.key
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: ${{ matrix.target.rust_target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/cache@v4
+        with:
+          path: apps/apple/.derivedData/SourcePackages
+          key: apple-spm-${{ hashFiles('apps/apple/VektorTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - name: Verify Rust core builds cleanly
+        run: cargo test -p vektortv-core -p vektortv-apple
+
+      - name: Archive ${{ matrix.target.scheme }}
+        run: |
+          xcodebuild \
+            -project apps/apple/VektorTV.xcodeproj \
+            -scheme "${{ matrix.target.scheme }}" \
+            -configuration Release \
+            -destination "${{ matrix.target.destination }}" \
+            -derivedDataPath apps/apple/.derivedData/testflight \
+            -clonedSourcePackagesDirPath apps/apple/.derivedData/SourcePackages \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -archivePath "apps/apple/build/${{ matrix.target.scheme }}.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Check playback linkage
+        run: |
+          python3 apps/apple/scripts/check-playback-linkage.py \
+            "apps/apple/build/${{ matrix.target.scheme }}.xcarchive/Products/Applications/${{ matrix.target.scheme }}.app"
+
+      - name: Export and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath "apps/apple/build/${{ matrix.target.scheme }}.xcarchive" \
+            -exportPath "apps/apple/build/upload-${{ matrix.target.key }}" \
+            -exportOptionsPlist apps/apple/Resources/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"

@@ -19,7 +19,7 @@ struct RootView: View {
     #if os(tvOS)
     // The workspace uses tab selection rather than NavigationStack destinations.
     // Keep its back history explicitly, including the filters that define a screen.
-    private struct WorkspaceLocation {
+    private struct WorkspaceLocation: Equatable {
         let tab: WorkspaceTab
         let section: LibrarySection
         let search: String
@@ -30,12 +30,19 @@ struct RootView: View {
     }
     @State private var backHistory: [WorkspaceLocation] = []
     @State private var selectedCountryCode: String?
+    @State private var isRestoringHistory = false
+
+    private func pushHistory(_ location: WorkspaceLocation) {
+        if backHistory.last == location { return }
+        backHistory.append(location)
+        if backHistory.count > 30 { backHistory.removeFirst(backHistory.count - 30) }
+    }
     #endif
 
     private func navigate(to destination: WorkspaceTab, prepare: () -> Void = {}) {
         #if os(tvOS)
         if destination != tab {
-            backHistory.append(WorkspaceLocation(tab: tab, section: library.section,
+            pushHistory(WorkspaceLocation(tab: tab, section: library.section,
                 search: library.search, group: library.group, countryCode: library.countryCode,
                 selectedCountryCode: selectedCountryCode, guideChannel: guideChannel))
         }
@@ -59,6 +66,11 @@ struct RootView: View {
         // At the root, a short Menu press stays in the app. The TV/Home button
         // still provides the system's normal way to leave VektorTV.
         guard let previous = backHistory.popLast() else { return }
+        isRestoringHistory = true
+        defer { isRestoringHistory = false }
+        let filtersChanged = library.section != previous.section || library.search != previous.search
+            || library.group != previous.group || library.countryCode != previous.countryCode
+        if filtersChanged { library.channels = [] }
         library.section = previous.section
         library.search = previous.search
         library.group = previous.group
@@ -138,9 +150,24 @@ struct RootView: View {
         .fullScreenCover(isPresented: $playback.isPresented) {
             FullScreenPlayer(playback: playback, library: library)
         }
-        .onChange(of: library.section) { _, section in
+        .onChange(of: library.section) { oldSection, section in
+            #if os(tvOS)
+            guard !isRestoringHistory else { return }
+            if tab == .favorites && section != .favorites {
+                pushHistory(WorkspaceLocation(tab: .favorites, section: oldSection,
+                    search: library.search, group: library.group, countryCode: library.countryCode,
+                    selectedCountryCode: selectedCountryCode, guideChannel: guideChannel))
+                tab = .watch
+            } else if tab == .watch && section == .favorites {
+                pushHistory(WorkspaceLocation(tab: .watch, section: oldSection,
+                    search: library.search, group: library.group, countryCode: library.countryCode,
+                    selectedCountryCode: selectedCountryCode, guideChannel: guideChannel))
+                tab = .favorites
+            }
+            #else
             if tab == .favorites && section != .favorites { tab = .watch }
             else if tab == .watch && section == .favorites { tab = .favorites }
+            #endif
         }
         .onChange(of: library.hasAccount) { _, connected in
             if !connected {
@@ -224,6 +251,11 @@ struct RootView: View {
             .toolbar(.hidden, for: .navigationBar)
             #if os(tvOS)
             .onExitCommand(perform: goBack)
+            .onPlayPauseCommand {
+                if playback.channel != nil && playback.error == nil {
+                    playback.togglePause()
+                }
+            }
             #endif
         }
     }
@@ -297,13 +329,26 @@ struct RootView: View {
 struct FullScreenPlayer: View {
     @Bindable var playback: PlaybackStore
     let library: LibraryStore
+    @State private var showOverlay = true
+    @State private var overlayGeneration = 0
+
+    private func revealOverlay() {
+        withAnimation(.easeIn(duration: 0.15)) { showOverlay = true }
+        overlayGeneration += 1
+    }
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
             if playback.usesFallbackSurface {
                 FallbackPlayer(videoView: playback.fallbackSurface, onZap: { direction in
+                    revealOverlay()
                     Task { await playback.zap(direction, library: library) }
                 }).ignoresSafeArea().accessibilityIdentifier("full-screen-player")
+                #if os(iOS)
+                .contentShape(Rectangle())
+                .onTapGesture { revealOverlay() }
+                #endif
             } else {
                 NativePlayer(player: playback.player, onExit: { playback.isPresented = false },
                     onZap: { await playback.zap($0, library: library) }).ignoresSafeArea()
@@ -333,26 +378,87 @@ struct FullScreenPlayer: View {
             #endif
         }
         .overlay(alignment: .bottom) {
-            if playback.usesFallbackSurface && playback.error == nil {
+            if playback.usesFallbackSurface && playback.error == nil && showOverlay {
                 HStack(spacing: 24) {
-                    Button("Previous channel") { Task { await playback.zap(-1, library: library) } }
-                    Button(playback.isPaused ? "Resume playback" : "Pause playback") { playback.togglePause() }
+                    Button("Previous channel") { revealOverlay(); Task { await playback.zap(-1, library: library) } }
+                    Button(playback.isPaused ? "Resume playback" : "Pause playback") { playback.togglePause(); revealOverlay() }
                         .disabled(playback.isLoading)
-                    Button("Next channel") { Task { await playback.zap(1, library: library) } }
+                    Button("Next channel") { revealOverlay(); Task { await playback.zap(1, library: library) } }
                     Button("Stop playback") { playback.stop() }
-                }.buttonStyle(CinemaButtonStyle()).padding()
+                }
+                .buttonStyle(CinemaButtonStyle())
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1).allowsHitTesting(false) }
+                .padding()
+                .transition(.opacity)
             }
         }
         .overlay(alignment: .topLeading) {
-            if let channel = playback.channel {
-                Text(channel.name).font(Theme.detailFont).padding().background(.black.opacity(0.65))
-                    .accessibilityIdentifier("playing-channel-name").allowsHitTesting(false)
+            if showOverlay && playback.error == nil, let channel = playback.channel {
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    channelBanner(channel, at: context.date)
+                }
+                .padding(Theme.pageInset)
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
+        }
+        .onChange(of: playback.channel?.id) { _, _ in revealOverlay() }
+        .task(id: "\(playback.channel?.id ?? "")|\(overlayGeneration)|\(playback.isLoading)|\(playback.isPaused)|\(playback.error != nil)") {
+            if playback.isLoading || playback.isPaused || playback.error != nil {
+                showOverlay = true
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(4500)) } catch { return }
+            withAnimation(.easeOut(duration: 0.35)) { showOverlay = false }
         }
         #if os(tvOS)
         .onExitCommand { playback.isPresented = false }
-        .onPlayPauseCommand { playback.togglePause() }
+        .onPlayPauseCommand { playback.togglePause(); revealOverlay() }
+        .onMoveCommand { _ in
+            if playback.usesFallbackSurface { revealOverlay() }
+        }
         #endif
+    }
+
+    private func channelBanner(_ channel: Channel, at date: Date) -> some View {
+        let now = playback.currentProgramme.flatMap { $0.contains(date) ? $0 : nil }
+            ?? channel.now.flatMap { $0.contains(date) ? $0 : nil }
+        let next = playback.nextProgramme.flatMap { $0.startsAt > date ? $0 : nil }
+            ?? channel.next.flatMap { $0.startsAt > date ? $0 : nil }
+        return HStack(alignment: .top, spacing: 14) {
+            ChannelLogo(channel: channel)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(channel.name)
+                        .font(Theme.channelFont).foregroundStyle(Theme.text).lineLimit(1)
+                        .accessibilityIdentifier("playing-channel-name")
+                    Text(playback.isLoading ? "CONNECTING" : playback.isPaused ? "PAUSED" : "LIVE")
+                        .font(Theme.detailFont.weight(.semibold))
+                        .foregroundStyle(playback.isPaused ? Theme.muted : Theme.accent)
+                }
+                if let now {
+                    Text(now.title)
+                        .font(Theme.detailFont.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                    HStack(spacing: 10) {
+                        Text("\(now.startsAt.formatted(date: .omitted, time: .shortened))–\(now.endsAt.formatted(date: .omitted, time: .shortened)) · \(now.remainingMinutes(at: date)) min left")
+                            .font(Theme.detailFont).foregroundStyle(Theme.muted)
+                    }
+                    ProgressView(value: now.progress(at: date))
+                        .tint(Theme.accent)
+                        .frame(maxWidth: 320)
+                }
+                if let next {
+                    Text("Up next · \(next.startsAt.formatted(date: .omitted, time: .shortened)) \(next.title)")
+                        .font(Theme.detailFont).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1) }
+        .frame(maxWidth: 640, alignment: .leading)
     }
 }
 

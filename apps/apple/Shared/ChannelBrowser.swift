@@ -93,7 +93,10 @@ struct ChannelBrowser: View {
                                                 drop()
                                             }
                                             else if guide { schedule(channel) }
-                                            else {
+                                            else if playback.channel?.id == channel.id && playback.error == nil {
+                                                searchFocused = false
+                                                playback.isPresented = true
+                                            } else {
                                                 searchFocused = false
                                                 Task { await playback.play(channel, library: library) }
                                             }
@@ -130,7 +133,7 @@ struct ChannelBrowser: View {
                                     .buttonStyle(CinemaButtonStyle()).font(Theme.detailFont)
                                     .disabled(library.isLoading).padding(.vertical, 16)
                                     .task(id: library.channels.count) {
-                                        if guide && !library.isLoading { await library.reload(more: true) }
+                                        if movingID == nil && !library.isLoading { await library.reload(more: true) }
                                     }
                                 }
                             }

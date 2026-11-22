@@ -1,3 +1,4 @@
+import AVFoundation
 import AVKit
 import Observation
 import SwiftUI
@@ -10,13 +11,17 @@ final class PlaybackStore {
     var usesFallbackSurface = false
     @ObservationIgnored let fallbackSurface = UIView()
     var channel: Channel?
+    var currentProgramme: Programme?
+    var nextProgramme: Programme?
     var isLoading = false
     var error: String?
     var isPresented = false
     var isPaused = false
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var itemObservation: NSKeyValueObservation?
+    @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
+    @ObservationIgnored private var programmeTask: Task<Void, Never>?
     @ObservationIgnored private var recordedID: String?
     @ObservationIgnored private var browsingScope: ChannelQuery?
     @ObservationIgnored private var navigationGeneration = 0
@@ -30,6 +35,13 @@ final class PlaybackStore {
         // Configure asynchronous main-queue delivery before creating any VLC
         // objects, also keeping its state/timer notifications on the UI thread.
         VLCLibrary.sharedEventsConfiguration = VLCEventsLegacyConfiguration()
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let paused = player.timeControlStatus == .paused
+            Task { @MainActor [weak self] in
+                guard let self, self.fallbackPlayer == nil, self.channel != nil else { return }
+                self.isPaused = paused
+            }
+        }
     }
 
     func play(_ channel: Channel, library: LibraryStore, keepingScope: Bool = false) async {
@@ -78,6 +90,10 @@ final class PlaybackStore {
         isPresented = fullScreen
         let requestGeneration = generation
         self.channel = channel
+        let now = Date.now
+        currentProgramme = channel.now.flatMap { $0.contains(now) ? $0 : nil }
+        nextProgramme = channel.next.flatMap { $0.startsAt > now ? $0 : nil }
+        refreshProgrammes(for: channel, generation: requestGeneration, library: library)
         isLoading = true
         do {
             let source: PlaybackSource = try await library.call(CoreRequest(command: "stream", id: channel.id))
@@ -88,6 +104,7 @@ final class PlaybackStore {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try AVAudioSession.sharedInstance().setActive(true)
             let item = AVPlayerItem(url: url)
+            item.externalMetadata = Self.externalMetadata(for: channel, programme: currentProgramme)
             let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
             item.add(output)
             itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -200,13 +217,55 @@ final class PlaybackStore {
             if fallback.state == .paused { fallback.play(); isPaused = false }
             else { fallback.pause(); isPaused = true }
         } else {
-            if player.timeControlStatus == .paused { player.play() }
-            else { player.pause() }
+            if player.timeControlStatus == .paused { player.play(); isPaused = false }
+            else { player.pause(); isPaused = true }
+        }
+    }
+    static func externalMetadata(for channel: Channel, programme: Programme?) -> [AVMetadataItem] {
+        var items: [AVMetadataItem] = []
+        let title = AVMutableMetadataItem()
+        title.identifier = .commonIdentifierTitle
+        title.extendedLanguageTag = "und"
+        title.value = (programme?.title ?? channel.name) as NSString
+        if let copy = title.copy() as? AVMetadataItem { items.append(copy) }
+
+        let detailParts = [channel.name, programme?.description].compactMap { value -> String? in
+            guard let value, !value.isEmpty else { return nil }
+            return value
+        }
+        if !detailParts.isEmpty {
+            let desc = AVMutableMetadataItem()
+            desc.identifier = .commonIdentifierDescription
+            desc.extendedLanguageTag = "und"
+            desc.value = detailParts.joined(separator: "\n") as NSString
+            if let copy = desc.copy() as? AVMetadataItem { items.append(copy) }
+        }
+        return items
+    }
+    private func refreshProgrammes(for channel: Channel, generation requestGeneration: Int, library: LibraryStore) {
+        programmeTask?.cancel()
+        programmeTask = Task { [weak self] in
+            do {
+                let values: [Programme] = try await library.call(CoreRequest(command: "schedule", id: channel.id))
+                guard let self, requestGeneration == self.generation, !Task.isCancelled else { return }
+                let now = Date.now
+                let active = values.first { $0.contains(now) } ?? channel.now.flatMap { $0.contains(now) ? $0 : nil }
+                let upcoming = values.first { $0.startsAt > now } ?? channel.next.flatMap { $0.startsAt > now ? $0 : nil }
+                self.currentProgramme = active
+                self.nextProgramme = upcoming
+                if self.fallbackPlayer == nil, let item = self.player.currentItem {
+                    item.externalMetadata = Self.externalMetadata(for: channel, programme: active)
+                }
+            } catch {
+                // Schedule lookup must never interrupt playback.
+            }
         }
     }
     private func clearPlayers(keepingNativeItem: Bool = false) {
         monitorTask?.cancel()
         monitorTask = nil
+        programmeTask?.cancel()
+        programmeTask = nil
         itemObservation = nil
         player.pause()
         // Retain the paused live item during AVKit channel flipping so the
@@ -230,6 +289,8 @@ final class PlaybackStore {
         generation += 1
         clearPlayers()
         channel = nil
+        currentProgramme = nil
+        nextProgramme = nil
         recordedID = nil
         isLoading = false
         error = nil

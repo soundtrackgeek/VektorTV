@@ -2,6 +2,25 @@
 
 All notable changes are recorded here. Versions follow semantic versioning.
 
+## [0.11.0] - 2026-11-22
+
+### Added
+
+- Auto-hiding fullscreen channel/programme OSD banner on Apple TV, iPhone and iPad showing the channel logo, name, live/paused status, current programme title, remaining time, progress bar and Up Next when entering fullscreen or zapping channels.
+- Native Apple TV Info Panel metadata (`AVPlayerItem.externalMetadata`) showing the active programme and channel details on native fullscreen streams.
+- Live `ON NOW` badge, remaining time and elapsed progress bar on the currently airing programme in native Apple channel schedules.
+- In-memory channel logo caching on Apple platforms to eliminate placeholder flicker while scrolling channel lists.
+- GitHub Actions TestFlight workflow (`.github/workflows/testflight.yml`) to archive, verify linkage and upload both `VektorTV-iOS` and `VektorTV-tvOS` to App Store Connect from CI.
+
+### Changed
+
+- Selecting the currently playing channel in Watch, Countries or Favorites now expands to fullscreen instead of restarting the stream on Apple TV, iPhone, iPad, Windows and macOS.
+- Auto-load additional channel pages while scrolling across Watch, Countries and Favorites on Apple platforms (paused during active Favorite arrangement), and preserve loaded pages in place when toggling favorites on both Apple and desktop apps.
+- Show programme descriptions in Apple TV's viewing room, sync `PAUSED` status badges across AVPlayer and VLCKit, and enable Siri Remote Play/Pause while watching inline on Apple TV.
+- Auto-hide VLCKit fallback controls in fullscreen after inactivity and reveal them on remote interaction or tap.
+- Cap and deduplicate tvOS Menu/Back workspace history, record sidebar Favorites transitions and avoid briefly flashing stale channels while restoring filters.
+- Align all app versions at 0.11.0; increment the Apple build to 17.
+
 ## [0.10.3] - 2026-10-11
 
 ### Fixed

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct CinemaButtonStyle: ButtonStyle {
     var prominent = false
@@ -30,18 +31,73 @@ private struct CinemaButtonBody: View {
     }
 }
 
+@MainActor
+private enum LogoImageCache {
+    private static let cache: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 400
+        cache.totalCostLimit = 32 * 1024 * 1024
+        return cache
+    }()
+    private static var inFlight: [URL: Task<UIImage?, Never>] = [:]
+
+    static func cached(for url: URL) -> UIImage? {
+        cache.object(forKey: url as NSURL)
+    }
+
+    static func load(url: URL) async -> UIImage? {
+        if let hit = cache.object(forKey: url as NSURL) { return hit }
+        if let existing = inFlight[url] { return await existing.value }
+        let task = Task<UIImage?, Never> {
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      let image = UIImage(data: data) else { return nil }
+                return image
+            } catch {
+                return nil
+            }
+        }
+        inFlight[url] = task
+        let image = await task.value
+        inFlight[url] = nil
+        if let image {
+            let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+            cache.setObject(image, forKey: url as NSURL, cost: max(cost, 1))
+        }
+        return image
+    }
+}
+
 struct ChannelLogo: View {
     let channel: Channel
+    var size: CGFloat = Theme.logoSize
+    @State private var image: UIImage?
+    private var logoURL: URL? { channel.logo.flatMap(URL.init(string:)) }
+
     var body: some View {
-        AsyncImage(url: channel.logo.flatMap(URL.init(string:))) { image in
-            image.resizable().scaledToFit()
-        } placeholder: {
-            Image(systemName: "tv").resizable().scaledToFit().padding(5)
-                .foregroundStyle(Theme.accent)
+        Group {
+            if let image = image ?? logoURL.flatMap(LogoImageCache.cached(for:)) {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Image(systemName: "tv").resizable().scaledToFit().padding(5)
+                    .foregroundStyle(Theme.accent)
+            }
         }
-        .frame(width: Theme.logoSize, height: Theme.logoSize)
+        .frame(width: size, height: size)
         .padding(6).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityHidden(true)
+        .task(id: logoURL) {
+            guard let url = logoURL else { image = nil; return }
+            if let cached = LogoImageCache.cached(for: url) {
+                image = cached
+                return
+            }
+            image = nil
+            let loaded = await LogoImageCache.load(url: url)
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
     }
 }
 

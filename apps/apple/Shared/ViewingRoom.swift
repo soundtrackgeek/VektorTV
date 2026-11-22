@@ -107,7 +107,8 @@ struct ViewingRoom: View {
             HStack(spacing: 10) {
                 Text(channel.name).lineLimit(2).accessibilityIdentifier("inline-playing-channel-name")
                 if playback.error == nil {
-                    Text(playback.isLoading ? "CONNECTING" : "LIVE").foregroundStyle(Theme.accent)
+                    Text(playback.isLoading ? "CONNECTING" : playback.isPaused ? "PAUSED" : "LIVE")
+                        .foregroundStyle(playback.isPaused ? Theme.muted : Theme.accent)
                 }
             }.font(Theme.detailFont.weight(.medium)).foregroundStyle(Theme.muted)
             Text(now?.title ?? (playback.error == nil ? "Live television" : "Let's try that again"))
@@ -118,11 +119,9 @@ struct ViewingRoom: View {
                     .font(Theme.detailFont).foregroundStyle(Theme.muted)
                 ProgressView(value: now.progress(at: date)).tint(Theme.accent)
                     .accessibilityLabel("Programme elapsed")
-                #if os(iOS)
                 if !compact && !now.description.isEmpty {
                     Text(now.description).font(Theme.detailFont).foregroundStyle(Theme.muted).lineLimit(2)
                 }
-                #endif
             } else if playback.error == nil {
                 Text("Programme information unavailable").font(Theme.detailFont).foregroundStyle(Theme.muted)
             }

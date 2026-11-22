@@ -57,8 +57,8 @@ struct SettingsView: View {
                 }
             }
             Section("About VektorTV") {
-                Text("VektorTV \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Native Apple beta")
-                Text("VektorTV supplies no channels. Use your own authorized IPTV subscription. Live playback uses HLS; availability and codecs depend on your provider.").font(.footnote).foregroundStyle(.secondary)
+                Text("VektorTV \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Native Apple")
+                Text("VektorTV supplies no channels. Use your own authorized IPTV subscription. Live playback uses AVPlayer with an automatic VLC fallback; availability and codecs depend on your provider.").font(.footnote).foregroundStyle(.secondary)
             }
         }
         #if os(iOS)

@@ -151,9 +151,20 @@ final class LibraryStore {
     }
     @discardableResult
     func toggleFavorite(_ channel: Channel) async -> Bool {
+        let nextFavorite = !channel.favorite
+        let generation = queryGeneration
         do {
-            let _: Bool = try await call(CoreRequest(command: "favorite", id: channel.id, favorite: !channel.favorite))
-            await reload()
+            let _: Bool = try await call(CoreRequest(command: "favorite", id: channel.id, favorite: nextFavorite))
+            if generation == queryGeneration {
+                if section == .favorites && !nextFavorite {
+                    if let index = channels.firstIndex(where: { $0.id == channel.id }) {
+                        channels.remove(at: index)
+                        total = max(0, total - 1)
+                    }
+                } else if let index = channels.firstIndex(where: { $0.id == channel.id }) {
+                    channels[index].favorite = nextFavorite
+                }
+            }
             return true
         } catch { message = error.localizedDescription; return false }
     }
