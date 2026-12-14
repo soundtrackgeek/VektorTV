@@ -4,6 +4,29 @@ import Observation
 import SwiftUI
 import VLCKit
 
+/// Use monotonic time. Audio-only stations remain healthy until video appears.
+struct LiveProgress {
+    private var lastOutput: Duration = .zero
+    private var hasVideo = false
+
+    mutating func stalled(at now: Duration, video: Bool, audio: Bool = false, paused: Bool = false) -> Bool {
+        hasVideo = hasVideo || video
+        if paused || video || (audio && !hasVideo) { lastOutput = now }
+        return now - lastOutput >= .seconds(12)
+    }
+}
+
+struct LiveRetries {
+    private var attempts: [Duration] = []
+
+    mutating func allow(at now: Duration) -> Bool {
+        attempts.removeAll { now - $0 >= .seconds(300) }
+        guard attempts.count < 2 else { return false }
+        attempts.append(now)
+        return true
+    }
+}
+
 @MainActor @Observable
 final class PlaybackStore {
     let player = AVPlayer()
@@ -22,6 +45,7 @@ final class PlaybackStore {
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
     @ObservationIgnored private var programmeTask: Task<Void, Never>?
+    @ObservationIgnored private var retries = LiveRetries()
     @ObservationIgnored private var recordedID: String?
     @ObservationIgnored private var browsingScope: ChannelQuery?
     @ObservationIgnored private var navigationGeneration = 0
@@ -85,6 +109,7 @@ final class PlaybackStore {
         generation += 1
         clearPlayers(keepingNativeItem: preservingSurface)
         recordedID = nil
+        retries = LiveRetries()
         error = nil
         isPaused = false
         isPresented = fullScreen
@@ -117,30 +142,28 @@ final class PlaybackStore {
             player.replaceCurrentItem(with: item)
             player.play()
             monitorTask = Task { [weak self] in
-                let deadline = Date.now.addingTimeInterval(20)
-                var lastProgress = Date.now
-                var lastTime = CMTime.invalid
+                let start = ContinuousClock.now
+                var progress = LiveProgress()
                 while !Task.isCancelled {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                     guard let self, requestGeneration == self.generation, self.fallbackPlayer == nil else { return }
                     let time = item.currentTime()
-                    // The player's clock can advance while neither decoder produces output.
-                    // Confirm an actual decoded video frame before reporting LIVE/history.
-                    if output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil {
-                        lastProgress = .now
+                    let elapsed = start.duration(to: .now)
+                    // Re-reading the same frame or advancing the audio clock is not video progress.
+                    let fresh = output.hasNewPixelBuffer(forItemTime: time) &&
+                        output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil
+                    var suspended = self.player.timeControlStatus == .paused
+                    #if os(iOS)
+                    suspended = suspended || self.player.isExternalPlaybackActive
+                    #endif
+                    let stalled = progress.stalled(at: elapsed, video: fresh, paused: suspended)
+                    if fresh && self.isLoading {
                         await self.didStart(channel, library: library)
-                        guard requestGeneration == self.generation else { return }
-                    } else if !self.isLoading && time != lastTime && self.player.timeControlStatus == .playing {
-                        lastProgress = .now
+                        guard !Task.isCancelled, requestGeneration == self.generation else { return }
                     }
-                    lastTime = time
-                    if !self.isLoading && self.player.timeControlStatus == .paused { lastProgress = .now }
-                    if (self.isLoading && Date.now >= deadline) || Date.now.timeIntervalSince(lastProgress) >= 30 {
+                    let ended = item.duration.isNumeric && time >= item.duration
+                    if self.isLoading ? elapsed >= .seconds(20) : (stalled || ended) {
                         self.startFallback(fallbackURL, generation: requestGeneration, channel: channel, library: library)
-                        return
-                    }
-                    if !self.isLoading, item.duration.isNumeric, time >= item.duration {
-                        self.fail("The provider ended this broadcast. Retry later or choose another channel.")
                         return
                     }
                 }
@@ -158,6 +181,7 @@ final class PlaybackStore {
         player.pause()
         player.replaceCurrentItem(with: nil)
         isLoading = true
+        isPaused = false
         let fallback = VLCMediaPlayer(options: ["--quiet", "--no-video-title-show", "--network-caching=1200"])
         fallback.media = VLCMedia(url: url)
         fallback.drawable = fallbackSurface
@@ -165,8 +189,8 @@ final class PlaybackStore {
         usesFallbackSurface = true
         fallback.play()
         monitorTask = Task { [weak self] in
-            let deadline = Date.now.addingTimeInterval(30)
-            var lastProgress = Date.now
+            let start = ContinuousClock.now
+            var progress = LiveProgress()
             var lastVideo: UInt64 = 0
             var lastAudio: UInt64 = 0
             while !Task.isCancelled {
@@ -175,29 +199,31 @@ final class PlaybackStore {
                 let stats = fallback.media?.statistics
                 let video = stats?.decodedVideo ?? 0
                 let audio = stats?.decodedAudio ?? 0
-                if video > lastVideo || audio > lastAudio {
-                    lastProgress = .now
-                    if fallback.state == .playing {
-                        #if DEBUG
-                        if self.isLoading { print("Fallback output: video=\(video), audio=\(audio)") }
-                        #endif
-                        await self.didStart(channel, library: library)
-                        guard requestGeneration == self.generation else { return }
-                    }
+                let elapsed = start.duration(to: .now)
+                let state = fallback.state
+                let stalled = progress.stalled(at: elapsed, video: video > lastVideo,
+                    audio: audio > lastAudio, paused: state == .paused)
+                if self.isLoading && state == .playing && (video > lastVideo || audio > lastAudio) {
+                    await self.didStart(channel, library: library)
+                    guard !Task.isCancelled, requestGeneration == self.generation else { return }
                 }
                 lastVideo = video
                 lastAudio = audio
-                if fallback.state == .paused { lastProgress = .now }
-                if fallback.state == .error {
-                    self.fail("The provider's stream could not be decoded by either player. Retry later or choose another channel.")
-                    return
-                }
-                if !self.isLoading && fallback.state == .stopped {
-                    self.fail("The provider ended this broadcast. Retry later or choose another channel.")
-                    return
-                }
-                if (self.isLoading && Date.now >= deadline) || Date.now.timeIntervalSince(lastProgress) >= 30 {
-                    self.fail("The stream produced no picture or sound for 30 seconds. The channel may be offline. Retry or choose another channel.")
+                let timedOut = self.isLoading ? elapsed >= .seconds(30) : stalled
+                if state == .error || (!self.isLoading && state == .stopped) || timedOut {
+                    guard self.recordedID == channel.id,
+                          self.retries.allow(at: .seconds(ProcessInfo.processInfo.systemUptime)) else {
+                        self.fail("Live playback was interrupted. Retry or choose another channel.")
+                        return
+                    }
+                    // Release the old connection before reopening the live URL.
+                    self.isLoading = true
+                    fallback.stop()
+                    fallback.drawable = nil
+                    self.fallbackPlayer = nil
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    guard !Task.isCancelled, requestGeneration == self.generation else { return }
+                    self.startFallback(url, generation: requestGeneration, channel: channel, library: library)
                     return
                 }
             }

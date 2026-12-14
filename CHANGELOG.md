@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. Versions follow semantic versioning.
 
+## [0.11.2] - 2026-12-14
+
+### Fixed
+
+- Apple TV, iPhone and iPad now detect stalled video even when audio continues. Interrupted live playback can switch players and reconnect without another channel selection or duplicate history entry. Desktop remains at 0.11.1.
+
 ## [0.11.1] - 2026-12-14
 
 ### Fixed

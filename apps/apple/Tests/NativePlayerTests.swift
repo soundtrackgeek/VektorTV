@@ -4,6 +4,34 @@ import VLCKit
 @testable import VektorTV_tvOS
 
 final class NativePlayerTests: XCTestCase {
+    func testLiveVideoFreezeWithContinuingAudio() {
+        var progress = LiveProgress()
+        for second in 0...120 {
+            XCTAssertFalse(progress.stalled(at: .seconds(second), video: true))
+        }
+        XCTAssertFalse(progress.stalled(at: .seconds(131), video: false, audio: true))
+        XCTAssertTrue(progress.stalled(at: .seconds(132), video: false, audio: true))
+        XCTAssertFalse(progress.stalled(at: .seconds(133), video: true))
+    }
+
+    func testAudioOnlyAndPauseDoNotTriggerRecovery() {
+        var progress = LiveProgress()
+        XCTAssertFalse(progress.stalled(at: .seconds(60), video: false, audio: true))
+        XCTAssertFalse(progress.stalled(at: .seconds(61), video: true))
+        XCTAssertFalse(progress.stalled(at: .seconds(180), video: false, paused: true))
+        XCTAssertFalse(progress.stalled(at: .seconds(191), video: false))
+        XCTAssertTrue(progress.stalled(at: .seconds(192), video: false))
+    }
+
+    func testLiveRetriesAreBounded() {
+        var retries = LiveRetries()
+        XCTAssertTrue(retries.allow(at: .zero))
+        XCTAssertTrue(retries.allow(at: .seconds(60)))
+        XCTAssertFalse(retries.allow(at: .seconds(299)))
+        XCTAssertTrue(retries.allow(at: .seconds(300)))
+        XCTAssertFalse(retries.allow(at: .seconds(301)))
+    }
+
     @MainActor
     func testReopeningNorwayHDRequestsFreshPageDuringGuideRefresh() {
         let library = LibraryStore()
