@@ -1,7 +1,17 @@
 name: Verify
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Rebuild the macOS package only
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-26-intel]
 jobs:
   apple:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +36,7 @@ jobs:
           ZAP_TV_SIM_ID=$(python3 -c 'import json, subprocess; d=json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "--json"])); print(next(v["udid"] for k, vs in d["devices"].items() if ".tvOS-" in k for v in vs if v["isAvailable"]))')
           xcodebuild -project apps/apple/VektorTV.xcodeproj -scheme VektorTV-tvOS -destination "platform=tvOS Simulator,id=$ZAP_TV_SIM_ID" -derivedDataPath apps/apple/.derivedData/ci -clonedSourcePackagesDirPath apps/apple/.derivedData/SourcePackages -onlyUsePackageVersionsFromResolvedFile -parallel-testing-enabled NO -only-testing:VektorTV-tvOSTests test
   windows:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +69,7 @@ jobs:
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
   macos:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -7,6 +7,11 @@ on:
       - apps/apple/VektorTV.xcodeproj/project.pbxproj
   workflow_dispatch:
     inputs:
+      runner:
+        description: macOS archive host
+        type: choice
+        default: macos-latest
+        options: [macos-latest, macos-26-intel]
       platform:
         description: "Apple platform(s) to archive and upload"
         required: true
@@ -41,7 +46,7 @@ jobs:
   upload:
     name: Archive & Upload (${{ matrix.target.name }})
     needs: plan
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
