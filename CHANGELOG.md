@@ -2,6 +2,14 @@
 
 All notable changes are recorded here. Versions follow semantic versioning.
 
+## [0.11.1] - 2026-12-14
+
+### Fixed
+
+- Channel browsing and country favorites can run between guide indexing batches on Apple devices, Windows and macOS. The previous schedule stays searchable until publication.
+- Reopening the same country group on Apple TV, iPhone or iPad requests a fresh first page. Guide completion updates programme details in place and preserves loaded channels.
+- Generate portable Xcode source references from Windows.
+
 ## [0.11.0] - 2026-11-22
 
 ### Added

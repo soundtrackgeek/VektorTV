@@ -22,6 +22,7 @@ final class LibraryStore {
     var message: String?
     var guideMessage: String?
     var guideRevision = 0
+    var countrySelection = 0
     var startupComplete = false
     @ObservationIgnored private var core: CoreClient?
     @ObservationIgnored private var queryGeneration = 0
@@ -44,7 +45,7 @@ final class LibraryStore {
                 connection = saved
                 let _: Bool = try await call(CoreRequest(command: "restore", connection: saved))
                 hasAccount = true
-                await reload()
+                await reloadDirectory()
                 await updateStatus()
                 if catalogCount == 0 { await connect(saved) }
                 else { Task { await self.refreshIfNeeded() } }
@@ -81,6 +82,7 @@ final class LibraryStore {
             accountGeneration += 1
             catalogCount = count
             if resetFilters { group = nil; countryCode = nil }
+            await reloadDirectory()
             try CredentialStore.save(candidate)
             await reload()
             Task { await self.refreshGuide() }
@@ -100,7 +102,7 @@ final class LibraryStore {
             let _: Int = try await call(CoreRequest(command: "guide"))
             if account == accountGeneration && hasAccount {
                 guideRevision += 1
-                await reload()
+                await refreshProgrammeRows()
             }
         } catch { if account == accountGeneration && hasAccount { guideMessage = error.localizedDescription } }
     }
@@ -123,7 +125,35 @@ final class LibraryStore {
             }
         } catch { if account == accountGeneration { guideMessage = error.localizedDescription } }
     }
+    // A guide update must not cancel navigation, reset pagination or undo favorites.
+    private func refreshProgrammeRows() async {
+        let generation = queryGeneration
+        var query = channelQuery
+        let count = channels.count
+        while query.offset < count {
+            guard let page: ChannelPage = try? await call(CoreRequest(command: "list", query: query)),
+                  generation == queryGeneration, !Task.isCancelled, !page.channels.isEmpty else { return }
+            for (index, row) in page.channels.enumerated() {
+                let position = query.offset + index
+                guard channels.indices.contains(position), channels[position].id == row.id else { continue }
+                channels[position].now = row.now
+                channels[position].next = row.next
+            }
+            query.offset += page.channels.count
+        }
+    }
+    private func reloadDirectory() async {
+        let account = accountGeneration
+        do {
+            let fetchedGroups: [ChannelGroup] = try await call(CoreRequest(command: "groups"))
+            let fetchedCountries: [Country] = try await call(CoreRequest(command: "countries"))
+            guard account == accountGeneration else { return }
+            groups = fetchedGroups
+            countries = fetchedCountries
+        } catch { if account == accountGeneration { message = error.localizedDescription } }
+    }
     func reload(more: Bool = false) async {
+        if more && (channels.isEmpty || isLoading) { return }
         queryGeneration += 1
         let generation = queryGeneration
         let account = accountGeneration
@@ -133,16 +163,12 @@ final class LibraryStore {
             var query = channelQuery
             query.offset = more ? channels.count : 0
             let page: ChannelPage = try await call(CoreRequest(command: "list", query: query))
-            let fetchedGroups: [ChannelGroup] = try await call(CoreRequest(command: "groups"))
-            let fetchedCountries: [Country] = try await call(CoreRequest(command: "countries"))
             guard generation == queryGeneration, account == accountGeneration, !Task.isCancelled else { return }
             if more {
                 let loaded = Set(channels.map(\.id))
                 channels += page.channels.filter { !loaded.contains($0.id) }
             } else { channels = page.channels }
             total = page.total
-            groups = fetchedGroups
-            countries = fetchedCountries
         } catch { if generation == queryGeneration { message = error.localizedDescription } }
     }
     func updateStatus() async {
@@ -197,6 +223,8 @@ final class LibraryStore {
         channels = []
     }
     func openCountry(_ country: Country, group: String?) {
+        countrySelection += 1
+        total = 0
         countryCode = country.code
         self.group = group
         search = ""

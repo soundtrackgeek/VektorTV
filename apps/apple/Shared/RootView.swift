@@ -86,7 +86,7 @@ struct RootView: View {
     }
 
     private var queryKey: String {
-        "\(library.search)|\(library.group ?? "")|\(library.section.rawValue)|\(library.countryCode ?? "")|\(library.hasAccount)"
+        "\(library.search)|\(library.group ?? "")|\(library.section.rawValue)|\(library.countryCode ?? "")|\(library.hasAccount)|\(library.countrySelection)"
     }
 
     var body: some View {
@@ -108,7 +108,9 @@ struct RootView: View {
         .background(Theme.background.ignoresSafeArea())
         .task(id: queryKey) {
             guard library.hasAccount else { return }
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            if !library.search.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
             await library.reload()
         }
         .sheet(isPresented: $settingsPresented) {
@@ -187,8 +189,8 @@ struct RootView: View {
                 if let message = library.message {
                     StatusBanner(message: message) { library.message = nil }
                 }
-                if library.isLoadingGuide {
-                    ProgressView("Loading the programme guide for all channels…")
+                if tab == .guide && library.isLoadingGuide {
+                    ProgressView("Updating the programme guide…")
                         .font(Theme.detailFont).padding(8)
                 }
                 if let message = library.guideMessage {

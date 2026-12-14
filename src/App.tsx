@@ -627,7 +627,9 @@ export default function App() {
           </div>
         </header>
       )}
-      {!playerOnly && progress.active && (
+      {!playerOnly && progress.active &&
+        (view === "guide" || view === "settings" ||
+          (progress.phase !== "guide" && progress.phase !== "finalizing")) && (
         <div className="sync-banner" role="status">
           <LoaderCircle size={16} className="spin" />
           <span>{progress.message}</span>

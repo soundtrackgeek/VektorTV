@@ -9,6 +9,42 @@ pub struct Store {
     connection: Connection,
 }
 
+const GUIDE_INDEX: &str = "CREATE VIRTUAL TABLE IF NOT EXISTS programme_search USING fts5(title,description,category,content='programmes',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
+            CREATE TRIGGER IF NOT EXISTS programme_search_insert AFTER INSERT ON programmes BEGIN
+                INSERT INTO programme_search(rowid,title,description,category) VALUES(new.rowid,new.title,new.description,new.category);
+            END;
+            CREATE TRIGGER IF NOT EXISTS programme_search_delete AFTER DELETE ON programmes BEGIN
+                INSERT INTO programme_search(programme_search,rowid,title,description,category) VALUES('delete',old.rowid,old.title,old.description,old.category);
+            END;
+            CREATE TRIGGER IF NOT EXISTS programme_search_update AFTER UPDATE ON programmes BEGIN
+                INSERT INTO programme_search(programme_search,rowid,title,description,category) VALUES('delete',old.rowid,old.title,old.description,old.category);
+                INSERT INTO programme_search(rowid,title,description,category) VALUES(new.rowid,new.title,new.description,new.category);
+            END;";
+
+/// Serialize guide writers, but release the library lock between batches so
+/// channel reads and favorite writes can use the live guide during indexing.
+pub struct GuideBatch<'a> {
+    rows: &'a [Programme],
+    first: bool,
+    publish: Option<i64>,
+}
+
+pub fn guide_batches(
+    rows: &[Programme],
+    updated: i64,
+) -> Result<impl Iterator<Item = GuideBatch<'_>>> {
+    if rows.is_empty() {
+        return Err(Error::Invalid("The guide contains no matching programmes for the current time window. The previous guide has been kept. Check the XMLTV source in Settings.".into()));
+    }
+    let chunks = rows.chunks(512);
+    let count = chunks.len();
+    Ok(chunks.enumerate().map(move |(i, rows)| GuideBatch {
+        rows,
+        first: i == 0,
+        publish: (i + 1 == count).then_some(updated),
+    }))
+}
+
 const CHANNEL_FILTER: &str = " FROM channels c LEFT JOIN favourites f ON f.channel_id=c.id LEFT JOIN history h ON h.channel_id=c.id JOIN country_groups g ON g.group_name=c.group_name JOIN channel_sort s ON s.channel_id=c.id
     WHERE (?1='' OR c.search_name LIKE '%'||?1||'%' ESCAPE '\\') AND (?2 IS NULL OR c.group_name=?2)
     AND (?3=0 OR f.channel_id IS NOT NULL) AND (?4=0 OR h.channel_id IS NOT NULL) AND (?5 IS NULL OR g.country_code=?5)";
@@ -41,7 +77,7 @@ impl Store {
             CREATE TABLE IF NOT EXISTS favourites (channel_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS history (channel_id TEXT PRIMARY KEY,watched_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS programmes (channel_id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,category TEXT NOT NULL,PRIMARY KEY(channel_id,start,end,title));
-            CREATE INDEX IF NOT EXISTS programme_lookup ON programmes(channel_id,start,end);
+
             CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY,value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS country_groups (group_name TEXT PRIMARY KEY,country_code TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS country_group_code ON country_groups(country_code);
@@ -62,17 +98,7 @@ impl Store {
                 UPDATE favourites SET position=COALESCE((SELECT position FROM channels WHERE id=channel_id), (SELECT COUNT(*) FROM channels)+rowid);")?;
             tx.commit()?;
         }
-        connection.execute_batch("CREATE VIRTUAL TABLE IF NOT EXISTS programme_search USING fts5(title,description,category,content='programmes',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
-            CREATE TRIGGER IF NOT EXISTS programme_search_insert AFTER INSERT ON programmes BEGIN
-                INSERT INTO programme_search(rowid,title,description,category) VALUES(new.rowid,new.title,new.description,new.category);
-            END;
-            CREATE TRIGGER IF NOT EXISTS programme_search_delete AFTER DELETE ON programmes BEGIN
-                INSERT INTO programme_search(programme_search,rowid,title,description,category) VALUES('delete',old.rowid,old.title,old.description,old.category);
-            END;
-            CREATE TRIGGER IF NOT EXISTS programme_search_update AFTER UPDATE ON programmes BEGIN
-                INSERT INTO programme_search(programme_search,rowid,title,description,category) VALUES('delete',old.rowid,old.title,old.description,old.category);
-                INSERT INTO programme_search(rowid,title,description,category) VALUES(new.rowid,new.title,new.description,new.category);
-            END;")?;
+        connection.execute_batch(GUIDE_INDEX)?;
         let indexed: bool = connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='programme_search' AND value='1')",
             [],
@@ -222,28 +248,56 @@ impl Store {
         Ok(())
     }
     pub fn replace_programmes(&mut self, programmes: &[Programme], updated_at: i64) -> Result<()> {
-        if programmes.is_empty() {
-            return Err(Error::Invalid(
-                "The guide contains no matching programmes for the current time window. The previous guide has been kept. Check the XMLTV source in Settings.".into(),
-            ));
+        for batch in guide_batches(programmes, updated_at)? {
+            self.write_guide_batch(batch)?;
         }
+        Ok(())
+    }
+
+    pub fn write_guide_batch(&mut self, batch: GuideBatch<'_>) -> Result<()> {
         let tx = self.connection.transaction()?;
-        tx.execute("DELETE FROM programmes", [])?;
+        if batch.first {
+            // Discard interrupted imports. The primary key also indexes now/next.
+            tx.execute_batch("DROP TABLE IF EXISTS incoming_search;
+                DROP TABLE IF EXISTS incoming_programmes;
+                CREATE TABLE incoming_programmes (channel_id TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,category TEXT NOT NULL,PRIMARY KEY(channel_id,start,end,title));
+                CREATE VIRTUAL TABLE incoming_search USING fts5(title,description,category,content='programmes',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');")?;
+        }
         {
             let mut insert =
-                tx.prepare("INSERT OR IGNORE INTO programmes VALUES (?1,?2,?3,?4,?5,?6)")?;
-            for p in programmes {
-                insert.execute(params![
+                tx.prepare("INSERT OR IGNORE INTO incoming_programmes VALUES (?1,?2,?3,?4,?5,?6)")?;
+            let mut index = tx.prepare("INSERT INTO incoming_search(rowid,title,description,category) VALUES (?1,?2,?3,?4)")?;
+            for p in batch.rows {
+                if insert.execute(params![
                     p.channel_id,
                     p.title,
                     p.description,
                     p.start,
                     p.end,
                     p.category
-                ])?;
+                ])? == 1
+                {
+                    index.execute(params![
+                        tx.last_insert_rowid(),
+                        p.title,
+                        p.description,
+                        p.category
+                    ])?;
+                }
             }
         }
-        tx.execute("INSERT INTO metadata VALUES ('guide_updated',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [updated_at.to_string()])?;
+        if let Some(updated_at) = batch.publish {
+            // DROP bypasses row-by-row FTS deletion. Publish data, search and
+            // freshness together, restoring the triggers used by short guides.
+            tx.execute_batch(
+                "DROP TABLE programme_search;
+                DROP TABLE programmes;
+                ALTER TABLE incoming_programmes RENAME TO programmes;
+                ALTER TABLE incoming_search RENAME TO programme_search;",
+            )?;
+            tx.execute_batch(GUIDE_INDEX)?;
+            tx.execute("INSERT INTO metadata VALUES ('guide_updated',?1) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [updated_at.to_string()])?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -877,6 +931,86 @@ mod tests {
         assert!(
             store.guide_needs_refresh(now).unwrap(),
             "A recent import with expired coverage still needs refreshing"
+        );
+    }
+    #[test]
+    fn norway_hd_and_country_favorites_remain_available_during_guide_import() {
+        let mut store = Store::open(":memory:").unwrap();
+        let mut catalog = channels();
+        catalog[0].group = "NO| HD".into();
+        store.replace_channels(&catalog, 0).unwrap();
+        let event = Programme {
+            channel_id: "a".into(),
+            title: "Cached".into(),
+            description: String::new(),
+            start: 100,
+            end: 200,
+            category: String::new(),
+        };
+        store
+            .replace_programmes(std::slice::from_ref(&event), 10)
+            .unwrap();
+        let rows: Vec<_> = (0..1100)
+            .map(|i| Programme {
+                title: format!("Replacement {i}"),
+                start: 100 + i * 100,
+                end: 200 + i * 100,
+                ..event.clone()
+            })
+            .collect();
+        let query = ChannelQuery {
+            country: Some("no".into()),
+            group: Some("NO| HD".into()),
+            alphabetical: true,
+            ..Default::default()
+        };
+        let mut batches = guide_batches(&rows, 20).unwrap();
+        store.write_guide_batch(batches.next().unwrap()).unwrap();
+        store.favorite_country("no", true).unwrap();
+        assert!(store.countries().unwrap()[0].favorite);
+        assert_eq!(
+            store.list(&query, 150).unwrap().channels[0]
+                .now
+                .as_ref()
+                .unwrap()
+                .title,
+            "Cached"
+        );
+        assert_eq!(
+            store.metadata("guide_updated").unwrap().as_deref(),
+            Some("10")
+        );
+        // A new import must also recover from a partially written staging table.
+        store.replace_programmes(&rows, 30).unwrap();
+        assert!(store.countries().unwrap()[0].favorite);
+        assert_eq!(
+            store.list(&query, 150).unwrap().channels[0]
+                .now
+                .as_ref()
+                .unwrap()
+                .title,
+            "Replacement 0"
+        );
+        assert_eq!(
+            store
+                .search_programmes(&ProgrammeQuery {
+                    search: "Replacement".into(),
+                    ..Default::default()
+                })
+                .unwrap()
+                .total,
+            rows.len()
+        );
+        store.merge_programmes(&[event]).unwrap();
+        assert_eq!(
+            store
+                .search_programmes(&ProgrammeQuery {
+                    search: "Cached".into(),
+                    ..Default::default()
+                })
+                .unwrap()
+                .total,
+            1
         );
     }
     #[test]

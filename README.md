@@ -2,7 +2,7 @@
 
 A personal IPTV player for **Windows 11 (64-bit), macOS 12+, iOS/iPadOS 18+ and tvOS 18+**. Windows and Mac use Tauri 2 and React/TypeScript; Apple devices use native SwiftUI, AVKit/AVPlayer and an automatic VLCKit playback fallback. Both share the portable Rust core. The Cinema interface puts live video first: a dark viewing room, teal accents, a compact channel browser and a programme guide.
 
-## Features in 0.11.0
+## Features in 0.11.1
 
 The Tauri desktop client includes:
 
@@ -12,7 +12,7 @@ The Tauri desktop client includes:
 - Search and group filtering, paginated channel browsing, persistent ordered favorites and viewing history.
 - Now/next programmes, upcoming schedules and a continuously scrolling three-hour EPG grid with a sticky time ruler. Double-click a programme to tune its channel live. All programme times display in the computer's local time.
 - Programme search across every imported guide, with time, country, provider-group and favorite-channel filters on desktop, iPhone, iPad and Apple TV.
-- SQLite metadata cache; successful channel imports become available while the guide continues loading. A failed import retains the previous snapshot.
+- SQLite metadata cache; successful channel imports become available while the guide continues loading. Guide indexing runs in batches so you can browse groups and save favorites while the previous guide remains available. Check TV Guide or Settings for progress.
 - Streaming XMLTV parsing with a bounded network queue. Guide imports retain six hours of past programmes and the next 48 hours; a 1 GiB input limit and 384 MiB matched-data working-set limit protect the app from excessively large feeds.
 - On-demand Xtream short EPG for a selected channel while the main guide is unavailable or still importing.
 - Windows Credential Manager or macOS Keychain protects the saved connection. Credentials and playback URLs are not stored in SQLite or browser storage.
@@ -99,7 +99,7 @@ Every version bump must include Release archives and TestFlight uploads for both
 
 The shared schemes include XCTest UI integration tests. Configure the simulator account with the development launcher first, then run `xcodebuild -project apps/apple/VektorTV.xcodeproj -scheme VektorTV-iOS -destination 'platform=iOS Simulator,id=<simulator-udid>' -parallel-testing-enabled NO test`; use scheme `VektorTV-tvOS` and platform `tvOS Simulator` for Apple TV. Tests skip without a configured account and require the test provider's NRK1 channel for live playback. They restore the favorite state after checking it. Current results and coverage limits are in [docs/verification.md](docs/verification.md).
 
-The iOS/iPadOS and tvOS **0.11.0 (17)** Apple TV playback/OSD/navigation polish release is distributed to the **VektorTV Internal** TestFlight group via GitHub Actions (`.github/workflows/testflight.yml`). [TestFlight builds](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/groups/ee71aad3-175f-47d8-bac5-d0c32917045a/builds). Enter your own IPTV credentials on each device. Release evidence is recorded in [docs/apple-release.md](docs/apple-release.md).
+The **0.11.1 (18)** update is pending TestFlight verification. The previous iOS/iPadOS and tvOS **0.11.0 (17)** release is distributed to the **VektorTV Internal** TestFlight group via GitHub Actions (`.github/workflows/testflight.yml`). [TestFlight builds](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/groups/ee71aad3-175f-47d8-bac5-d0c32917045a/builds). Enter your own IPTV credentials on each device. Release evidence is recorded in [docs/apple-release.md](docs/apple-release.md).
 
 ## Run the desktop app
 

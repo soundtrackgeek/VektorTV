@@ -21,6 +21,7 @@ struct State {
 }
 pub struct AppleCore {
     state: Mutex<State>,
+    guide_writer: Mutex<()>,
     runtime: tokio::runtime::Runtime,
 }
 
@@ -81,6 +82,7 @@ enum Request {
 impl AppleCore {
     fn open(path: &str) -> Result<Self> {
         Ok(Self {
+            guide_writer: Mutex::new(()),
             state: Mutex::new(State {
                 store: Store::open(path)?,
                 connection: None,
@@ -203,6 +205,10 @@ impl AppleCore {
                 Ok(json!(true))
             }
             Request::Guide => {
+                let _writer = self
+                    .guide_writer
+                    .try_lock()
+                    .map_err(|_| Error::Invalid("A guide refresh is already running.".into()))?;
                 let (connection, channels, revision) = {
                     let state = self.state()?;
                     if !Self::ready(&state)? {
@@ -229,11 +235,15 @@ impl AppleCore {
                     )
                     .await
                 })?;
-                let mut state = self.state()?;
-                if state.revision != revision {
-                    return Ok(json!(0));
+                for batch in vektortv_core::store::guide_batches(&programmes, now)? {
+                    let mut state = self.state()?;
+                    if state.revision != revision {
+                        return Ok(json!(0));
+                    }
+                    state.store.write_guide_batch(batch)?;
+                    drop(state);
+                    std::thread::yield_now();
                 }
-                state.store.replace_programmes(&programmes, now)?;
                 Ok(json!(programmes.len()))
             }
             Request::ShortGuide { id } => {

@@ -30,8 +30,8 @@ struct Channel: Decodable, Identifiable, Equatable, Sendable {
     let streamId: Int64?
     var favorite: Bool
     let lastWatched: Int64?
-    let now: Programme?
-    let next: Programme?
+    var now: Programme?
+    var next: Programme?
 }
 
 struct ChannelPage: Decodable, Sendable {

@@ -5,6 +5,21 @@ import VLCKit
 
 final class NativePlayerTests: XCTestCase {
     @MainActor
+    func testReopeningNorwayHDRequestsFreshPageDuringGuideRefresh() {
+        let library = LibraryStore()
+        let norway = Country(code: "no", name: "Norway", count: 90, groups: [], favorite: false)
+        library.isLoadingGuide = true
+        library.openCountry(norway, group: "NO| HD")
+        let first = library.countrySelection
+        library.total = 90
+        library.openCountry(norway, group: "NO| HD")
+        XCTAssertNotEqual(first, library.countrySelection)
+        XCTAssertEqual(library.total, 0)
+        XCTAssertEqual(library.channelQuery.country, "no")
+        XCTAssertEqual(library.channelQuery.group, "NO| HD")
+    }
+
+    @MainActor
     func testFallbackCallbacksAndActiveTeardown() async throws {
         // Local PCM audio makes this independent of provider availability/codecs.
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")

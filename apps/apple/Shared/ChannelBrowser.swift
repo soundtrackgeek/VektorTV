@@ -125,7 +125,7 @@ struct ChannelBrowser: View {
                                         })
                                         .disabled(savingOrder)
                                 }
-                                if library.channels.count < library.total {
+                                if !library.channels.isEmpty && library.channels.count < library.total {
                                     Button { Task { await library.reload(more: true) } } label: {
                                         if library.isLoading { ProgressView() }
                                         else { Text("Load more · \(library.channels.count.formatted()) of \(library.total.formatted())") }

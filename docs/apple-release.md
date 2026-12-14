@@ -1,5 +1,9 @@
 # Native Apple builds and TestFlight
 
+## Background guide refresh — 0.11.1 (18)
+
+Local Windows checks passed for the Rust workspace, frontend production build, lint and seven frontend tests. The Rust regression opens Norway HD and saves a country favorite between batches, then checks interrupted import recovery and search. The Apple UI also refreshes programme fields in place. Both desktop builds share the batched import and keep guide progress in Guide and Settings. CI packaging, hosted tvOS tests and TestFlight distribution are pending. Physical Apple TV behavior remains unverified.
+
 ## Apple TV OSD, metadata, logo caching & GitHub Actions TestFlight — 0.11.0 (17)
 
 **0.11.0 (17) is available in VektorTV Internal on both iOS/iPadOS and tvOS.** Both Release archives were built, linkage-checked, cloud-signed and uploaded via GitHub Actions ([TestFlight run 45022336443](https://github.com/soundtrackgeek/VektorTV/actions/runs/45022336443)). Both completed Apple processing and were visibly verified as **Testing** in **VektorTV Internal** on 2026-11-22.

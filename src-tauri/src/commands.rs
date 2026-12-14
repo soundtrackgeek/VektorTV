@@ -425,9 +425,14 @@ async fn refresh_guide(app: &AppHandle) -> Result<SyncProgress> {
             &format!("Saving {count} matched programmes…"),
             true,
         );
-        lock(&state.store)?
-            .replace_programmes(&programmes, now())
-            .map_err(|e| e.to_string())?;
+        for batch in
+            vektortv_core::store::guide_batches(&programmes, now()).map_err(|e| e.to_string())?
+        {
+            lock(&state.store)?
+                .write_guide_batch(batch)
+                .map_err(|e| e.to_string())?;
+            std::thread::yield_now();
+        }
         Ok::<_, String>(count)
     }
     .await;

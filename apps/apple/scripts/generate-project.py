@@ -28,7 +28,7 @@ def configs(name, settings):
         ids.append(add(name + config, "XCBuildConfiguration", name=config, buildSettings=values))
     return add(name + "Configs", "XCConfigurationList", buildConfigurations=ids, defaultConfigurationIsVisible=0, defaultConfigurationName="Release")
 
-sources = [add(str(path), "PBXFileReference", lastKnownFileType="sourcecode.swift", path=str(path.relative_to(root)), sourceTree="SOURCE_ROOT") for path in sorted((root / "Shared").glob("*.swift"))]
+sources = [add(path.relative_to(root).as_posix(), "PBXFileReference", lastKnownFileType="sourcecode.swift", path=path.relative_to(root).as_posix(), sourceTree="SOURCE_ROOT") for path in sorted((root / "Shared").glob("*.swift"))]
 test_source = add("UITestSource", "PBXFileReference", lastKnownFileType="sourcecode.swift", path="UITests/ViewingRoomUITests.swift", sourceTree="SOURCE_ROOT")
 unit_test_source = add("UnitTestSource", "PBXFileReference", lastKnownFileType="sourcecode.swift", path="Tests/NativePlayerTests.swift", sourceTree="SOURCE_ROOT")
 privacy = add("Privacy", "PBXFileReference", lastKnownFileType="text.xml", path="Resources/PrivacyInfo.xcprivacy", sourceTree="SOURCE_ROOT")
@@ -56,7 +56,7 @@ for name, sdk, family, deployment, assets in [
         PRODUCT_NAME="$(TARGET_NAME)", PRODUCT_BUNDLE_IDENTIFIER="com.soundtrackgeek.vektortv",
         DEVELOPMENT_TEAM="3L5769JKCM", CODE_SIGN_STYLE="Automatic", SDKROOT=sdk,
         SUPPORTED_PLATFORMS="iphoneos iphonesimulator" if sdk == "iphoneos" else "appletvos appletvsimulator",
-        TARGETED_DEVICE_FAMILY=family, MARKETING_VERSION="0.11.0", CURRENT_PROJECT_VERSION="17",
+        TARGETED_DEVICE_FAMILY=family, MARKETING_VERSION="0.11.1", CURRENT_PROJECT_VERSION="18",
         INFOPLIST_FILE=f"Resources/{assets}/Info.plist", SWIFT_VERSION="5.0",
         SWIFT_STRICT_CONCURRENCY="complete", SWIFT_OBJC_BRIDGING_HEADER="Bridge/BridgingHeader.h",
         ENABLE_USER_SCRIPT_SANDBOXING="NO", ENABLE_BITCODE="NO", GENERATE_INFOPLIST_FILE="NO",
