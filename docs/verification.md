@@ -1,5 +1,13 @@
 # Verification
 
+## Apple live playback recovery - 0.11.2 (19)
+
+[Verification for 6cf4e91](https://github.com/soundtrackgeek/VektorTV/actions/runs/49353493084) passed both Apple simulator builds and playback linkage checks. The hosted tvOS suite passed seven tests. Three new tests exercise the timing policy with synthetic inputs, including 120 seconds of fresh video followed by 12 seconds of audio without video, pause/resume, audio-only stations and the rolling reconnect limit. They do not exercise a live provider disconnect or confirm the cause of the reported freeze.
+
+On a physical Apple TV, open Norway > NORWAY HD & HEVC. Play TV 2 HD and TV 2 HEVC separately for at least five minutes each. Check motion and sound past the first two minutes, pause for 20 seconds, resume and change channels. If a stream stalls, note the elapsed time, whether audio continues, whether CONNECTING appears and whether video returns. Stop or change channels during recovery and check that the old channel stays stopped. These provider and device checks remain unverified.
+
+Windows checks and packaging passed. GitHub could not allocate a macOS ARM64 runner for desktop packaging. The desktop player uses separate libVLC code and stays at 0.11.1. No desktop runtime checks were performed for this Apple-only patch.
+
 ## Background guide refresh — 0.11.1 (18)
 
 Local Windows checks passed for the Rust workspace, frontend production build, lint and seven frontend tests. The Rust regression opens Norway HD and saves a country favorite between batches, then checks interrupted import recovery and search. The Apple UI also refreshes programme fields in place. Both desktop builds share the batched import and keep guide progress in Guide and Settings. [Apple and Windows jobs](https://github.com/soundtrackgeek/VektorTV/actions/runs/49342120677) passed both simulator builds, linkage checks, all four tvOS tests including repeated Norway HD selection, and Windows x64 packaging. The overall run failed because GitHub could not allocate a Mac for desktop packaging. Separate [Apple Silicon](https://github.com/soundtrackgeek/VektorTV/actions/runs/49349610916) and [Intel](https://github.com/soundtrackgeek/VektorTV/actions/runs/49346654640) macOS jobs built and uploaded both DMGs. [Both Apple builds are testing in VektorTV Internal](apple-release.md).

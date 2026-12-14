@@ -1,5 +1,11 @@
 # Native Apple builds and TestFlight
 
+## Apple live playback recovery - 0.11.2 (19)
+
+On 2026-12-14 at 19:13:14 Europe/Oslo the [App Store Connect check](https://github.com/soundtrackgeek/VektorTV/actions/runs/49355997702) confirmed VALID, IN_BETA_TESTING and VektorTV Internal membership for both [tvOS 19](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/tvos/32ce7322-4810-4a04-8c2b-efe32dcf1092) and [iOS/iPadOS 19](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/ios/e2ff4044-cbb7-4572-9773-127f1fca7985).
+
+Both Release archives passed playback linkage checks and uploaded with the existing signing account and export options. The [iOS job](https://github.com/soundtrackgeek/VektorTV/actions/runs/49353492905/job/151880963849) uploaded at 19:01:37 before the queued tvOS job was cancelled. The [tvOS rerun on macos-26-intel](https://github.com/soundtrackgeek/VektorTV/actions/runs/49355299696) uploaded at 19:09:16. See [verification](verification.md) for the hosted tests and physical TV 2 checks still needed.
+
 ## Background guide refresh — 0.11.1 (18)
 
 **0.11.1 (18) is testing in VektorTV Internal for both platforms.** On 2026-12-14 at 18:46:26 Europe/Oslo, the [App Store Connect check](https://github.com/soundtrackgeek/VektorTV/actions/runs/49348903728) confirmed VALID processing, IN_BETA_TESTING and membership in the existing group for each build.
