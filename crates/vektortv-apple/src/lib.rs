@@ -242,7 +242,9 @@ impl AppleCore {
                     }
                     state.store.write_guide_batch(batch)?;
                     drop(state);
-                    std::thread::yield_now();
+                    // yield_now can immediately reacquire an unfair mutex even
+                    // with pending user requests on another thread.
+                    std::thread::sleep(std::time::Duration::from_millis(1));
                 }
                 Ok(json!(programmes.len()))
             }

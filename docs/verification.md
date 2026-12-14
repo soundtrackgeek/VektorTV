@@ -4,6 +4,8 @@
 
 Local Windows checks passed for the Rust workspace, frontend production build, lint and seven frontend tests. The Rust regression opens Norway HD and saves a country favorite between batches, then checks interrupted import recovery and search. The Apple UI also refreshes programme fields in place. Both desktop builds share the batched import and keep guide progress in Guide and Settings. CI packaging, hosted tvOS tests and TestFlight distribution are pending. Physical Apple TV behavior remains unverified.
 
+A Windows debug stress check used a disposable snapshot of 54,529 channels and 432,925 programmes. While 846 batches were being indexed, each probe toggled Norway's favorite, verified the countries list, and queried all 78 NORWAY HD & HEVC channels. Yielding the thread alone allowed a 3,556 ms stall. A 1 ms pause outside the lock gave 93 successful probes with 113 ms median, 173 ms p95 and 226 ms maximum over 25.2 seconds. These timings measure the Rust store on Windows, not Apple TV hardware.
+
 ## Apple TV Menu/Back navigation — 0.10.3 (16)
 
 - Reproduced the old workspace failure with the remote regression: Menu from Favorites did not return to the preceding Countries screen. The final handlers retain workspace history, country detail selection and channel filters. A short Menu press at the root stays in VektorTV; the TV/Home button remains available to leave.
