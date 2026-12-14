@@ -2,7 +2,14 @@
 
 ## Background guide refresh — 0.11.1 (18)
 
-Local Windows checks passed for the Rust workspace, frontend production build, lint and seven frontend tests. The Rust regression opens Norway HD and saves a country favorite between batches, then checks interrupted import recovery and search. The Apple UI also refreshes programme fields in place. Both desktop builds share the batched import and keep guide progress in Guide and Settings. CI packaging, hosted tvOS tests and TestFlight distribution are pending. Physical Apple TV behavior remains unverified.
+**0.11.1 (18) is testing in VektorTV Internal for both platforms.** On 2026-12-14 at 18:46:26 Europe/Oslo, the [App Store Connect check](https://github.com/soundtrackgeek/VektorTV/actions/runs/49348903728) confirmed VALID processing, IN_BETA_TESTING and membership in the existing group for each build.
+
+| Platform | Xcode upload success (Europe/Oslo) | TestFlight build |
+| --- | --- | --- |
+| tvOS | 18:40:22 | [tvOS 18](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/tvos/bb701f82-7203-44eb-8e5c-b0e0c057bf53) |
+| iOS / iPadOS | 18:43:03 | [iOS 18](https://appstoreconnect.apple.com/teams/b1e1e3ed-bd76-448e-bf6c-7211ea008199/apps/6817723723/testflight/ios/38d8c9d8-ed13-40c3-ab26-8a7ee751830b) |
+
+The [release jobs](https://github.com/soundtrackgeek/VektorTV/actions/runs/49346718815) archived both device targets, checked playback linkage, signed and uploaded with released Xcode 26.6 and the existing export options. ARM64 runner capacity prevented the original archive jobs from starting. Manual dispatch with the macos-26-intel host worked. Apple warned that uploads will require SDK 27 or later starting April 2027. This build used SDK 26.5. See [verification.md](verification.md) for the Norway HD regression, desktop results and device limits.
 
 ## Apple TV OSD, metadata, logo caching & GitHub Actions TestFlight — 0.11.0 (17)
 
